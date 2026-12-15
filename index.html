@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agree/Disagree Brainstorm Arena - UTAS GE3 Writing Workshop</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- MQTT for serverless live room synchronization across student devices -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+  <!-- html2canvas for instant 1-click screenshot generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- Canvas Confetti for gamification celebrations -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .badge-glow {
+      box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
+    }
+    @media print {
+      .no-print { display: none !important; }
+      .print-page { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+
+  <!-- Top Global Navigation Bar -->
+  <header class="bg-slate-800/80 backdrop-blur-md border-b border-slate-700 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="h-10 w-10 rounded-xl bg-gradient-to-tr from-emerald-500 via-indigo-500 to-rose-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <i class="fa-solid fa-scale-balanced text-white text-xl"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-white via-slate-200 to-slate-400">
+            Agree / Disagree Arena <span class="text-xs bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full ml-1">GFP GE-3</span>
+          </h1>
+          <p class="text-xs text-slate-400">Pathways Level 3 (Units 6, 7 & 9) • <span class="text-amber-400 font-semibold">Designed & Prepared by Muhammad Shahzad | UTAS-Ibra</span></p>
+        </div>
+      </div>
+
+      <!-- Quick Role Toggle & Room Badge -->
+      <div class="flex items-center gap-2 sm:gap-4 flex-wrap">
+        <div class="flex items-center bg-slate-900/80 border border-slate-700 rounded-lg px-2.5 py-1 text-xs">
+          <span id="mqttStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-ping mr-2"></span>
+          <span class="text-slate-400 mr-1">Room:</span>
+          <span id="navRoomId" class="font-mono font-bold text-amber-400">OPINION-L4</span>
+          <button onclick="openRoomModal()" class="ml-2 text-indigo-400 hover:text-indigo-300" title="Change Session PIN">
+            <i class="fa-solid fa-pen-to-square"></i>
+          </button>
+        </div>
+
+        <nav class="flex bg-slate-900/60 p-1 rounded-xl border border-slate-700/80">
+          <button id="btnStudentTab" onclick="switchView('student')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 bg-indigo-600 text-white shadow-md shadow-indigo-600/30">
+            <i class="fa-solid fa-users mr-1.5"></i>Group Arena
+          </button>
+          <button id="btnTeacherTab" onclick="switchView('teacher')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all duration-200 flex items-center">
+            <i class="fa-solid fa-chalkboard-user mr-1.5"></i>Teacher Showcase
+            <span id="badgeSubmissionsCount" class="ml-1.5 bg-indigo-500 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">0</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+    <!-- ========================================== -->
+    <!-- VIEW 1: STUDENT / GROUP COLLABORATION VIEW -->
+    <!-- ========================================== -->
+    <section id="studentView" class="space-y-6">
+      <!-- Group Setup Card -->
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-5 shadow-xl">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+              <i class="fa-solid fa-flag text-indigo-400 mr-1.5"></i>Group Name or Number
+            </label>
+            <input type="text" id="groupName" placeholder="e.g., Group 4 - Falcon Minds" 
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+              <i class="fa-solid fa-user-group text-purple-400 mr-1.5"></i>Team Members (3–4 students)
+            </label>
+            <input type="text" id="groupMembers" placeholder="e.g., Ahmed, Salem, Maryam, Fatma" 
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+              <i class="fa-solid fa-book-bookmark text-pink-400 mr-1.5"></i>Agree / Disagree Question (1–14)
+            </label>
+            <select id="topicSelect" onchange="handleTopicChange()" 
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white">
+              <!-- Preloaded with all 14 Agree/Disagree prompts -->
+            </select>
+          </div>
+        </div>
+
+        <!-- Topic Prompt Display Callout -->
+        <div class="mt-4 p-4 rounded-xl bg-indigo-950/40 border border-indigo-800/50 flex items-start gap-3">
+          <i class="fa-solid fa-quote-left text-indigo-400 text-xl mt-1 shrink-0"></i>
+          <div>
+            <h4 id="topicTitleDisplay" class="font-bold text-indigo-200 text-sm mb-1">Loading essay prompt...</h4>
+            <p id="topicPromptDisplay" class="text-sm text-slate-200 leading-relaxed font-medium">...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Brainstorm Matrix: AGREE vs DISAGREE -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- AGREE Column (Emerald accent) -->
+        <div class="bg-slate-800/80 border border-emerald-900/40 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between pb-3 border-b border-emerald-900/50 mb-4">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm">
+                  <i class="fa-solid fa-thumbs-up"></i>
+                </span>
+                <h3 class="font-bold text-base text-emerald-300">Side A: Reasons to AGREE (Support)</h3>
+              </div>
+              <span id="agreeCountBadge" class="text-xs bg-emerald-900/60 text-emerald-300 border border-emerald-700/50 px-2.5 py-0.5 rounded-full font-mono">0 / 5</span>
+            </div>
+            
+            <p class="text-xs text-slate-400 mb-3">Brainstorm up to 5 reasons, benefits, or real-life examples supporting the statement:</p>
+            
+            <div class="space-y-3" id="agreeInputsContainer">
+              <!-- 5 Inputs generated dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- DISAGREE Column (Rose accent) -->
+        <div class="bg-slate-800/80 border border-rose-900/40 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between pb-3 border-b border-rose-900/50 mb-4">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold text-sm">
+                  <i class="fa-solid fa-thumbs-down"></i>
+                </span>
+                <h3 class="font-bold text-base text-rose-300">Side B: Reasons to DISAGREE (Oppose)</h3>
+              </div>
+              <span id="disagreeCountBadge" class="text-xs bg-rose-900/60 text-rose-300 border border-rose-700/50 px-2.5 py-0.5 rounded-full font-mono">0 / 5</span>
+            </div>
+
+            <p class="text-xs text-slate-400 mb-3">Brainstorm up to 5 counterarguments, problems, or reasons to oppose the statement:</p>
+            
+            <div class="space-y-3" id="disagreeInputsContainer">
+              <!-- 5 Inputs generated dynamically -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Synthesis & Group Final Verdict -->
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-5 shadow-xl space-y-4">
+        
+        <!-- Group Stance Selector Pills -->
+        <div>
+          <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+            <i class="fa-solid fa-gavel text-amber-400 mr-1.5"></i>Step 1: Choose Your Group's Official Position:
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button type="button" id="stanceBtnAgree" onclick="selectGroupStance('Strongly Agree')" 
+              class="py-2.5 px-3 rounded-xl border border-emerald-500 bg-emerald-950/50 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition-all">
+              <i class="fa-solid fa-circle-check"></i> Strongly Agree
+            </button>
+            <button type="button" id="stanceBtnDisagree" onclick="selectGroupStance('Strongly Disagree')" 
+              class="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-400 hover:text-white font-bold text-xs flex items-center justify-center gap-2 transition-all">
+              <i class="fa-solid fa-circle-xmark"></i> Strongly Disagree
+            </button>
+            <button type="button" id="stanceBtnPartial" onclick="selectGroupStance('Partially Agree')" 
+              class="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-400 hover:text-white font-bold text-xs flex items-center justify-center gap-2 transition-all">
+              <i class="fa-solid fa-scale-balanced"></i> Partially Agree (Balanced)
+            </button>
+          </div>
+        </div>
+
+        <!-- Thesis / Verdict Statement -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+              <i class="fa-solid fa-pen-fancy text-indigo-400 mr-1.5"></i>Step 2: Group Thesis / Final Opinion Statement
+            </label>
+            <button type="button" onclick="insertThesisStarter()" class="text-[11px] text-amber-400 hover:text-amber-300 underline flex items-center gap-1">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Insert Thesis Sentence Starter
+            </button>
+          </div>
+          <textarea id="groupConclusion" rows="2" placeholder="Write your group's clear thesis statement (e.g., 'In our group's opinion, we strongly disagree with banning all private cars because public transport is not yet available for all families...')" 
+            class="w-full bg-slate-900/90 border border-slate-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl p-3 text-sm text-white placeholder-slate-500"></textarea>
+        </div>
+
+        <!-- Submit & Broadcast Action Bar -->
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
+          <button type="button" onclick="clearStudentForm()" class="px-4 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-xs font-semibold text-slate-400 hover:text-white transition-all">
+            <i class="fa-solid fa-rotate-left mr-1.5"></i>Clear Inputs
+          </button>
+
+          <button type="button" onclick="submitGroupBrainstorm()" class="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 via-indigo-600 to-indigo-500 hover:from-emerald-500 hover:to-indigo-400 text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition-all">
+            <i class="fa-solid fa-paper-plane"></i>
+            <span>Submit & Broadcast to Teacher Showcase</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VIEW 2: TEACHER SMARTBOARD SHOWCASE        -->
+    <!-- ========================================== -->
+    <section id="teacherView" class="hidden space-y-6">
+      
+      <!-- Teacher Control Panel -->
+      <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-5 shadow-xl space-y-4 no-print">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-chalkboard text-emerald-400"></i> Teacher Smartboard Showcase
+            </h2>
+            <p class="text-xs text-slate-400">Project live group Agree/Disagree brainstorm boards, filter by question, or download high-res snapshots.</p>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="exportBrainstormsCSV()" class="px-3 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md transition-all">
+              <i class="fa-solid fa-file-excel"></i> Export CSV
+            </button>
+            <button onclick="takeShowcaseSnapshot()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 transition-all">
+              <i class="fa-solid fa-camera"></i> Snapshot PNG
+            </button>
+            <button onclick="clearAllSubmissions()" class="px-3 py-2 bg-rose-600/20 hover:bg-rose-600 border border-rose-500/40 text-rose-300 hover:text-white rounded-xl text-xs font-semibold transition-all">
+              <i class="fa-solid fa-trash-can mr-1"></i> Reset Board
+            </button>
+          </div>
+        </div>
+
+        <!-- Question Filter & Push to Students -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-9">
+            <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
+              Filter Smartboard by Question (1–14 or All):
+            </label>
+            <select id="teacherFilterSelect" onchange="renderTeacherShowcase()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
+              <!-- Populated dynamically -->
+            </select>
+          </div>
+          <div class="md:col-span-3">
+            <button onclick="pushQuestionToClass()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all">
+              <i class="fa-solid fa-tower-broadcast"></i> Push Question to Groups
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SNAPSHOT CAPTURE TARGET -->
+      <div id="showcaseCaptureContainer" class="bg-slate-950 border border-slate-800 rounded-3xl p-5 sm:p-7 space-y-6">
+        
+        <!-- Smartboard Header Banner -->
+        <div class="flex flex-wrap items-center justify-between border-b border-slate-800 pb-4 gap-3">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-400 bg-indigo-950 border border-indigo-800 px-2.5 py-0.5 rounded-full">
+              GENERAL FOUNDATION PROGRAMME (GFP GE-3) • Pathways Level 3 (Units 6, 7 & 9)
+            </span>
+            <h3 id="showcaseActiveHeading" class="text-base sm:text-xl font-bold text-white mt-1.5">
+              All Agree / Disagree Essay Topics (1–14)
+            </h3>
+          </div>
+          <div class="text-right">
+            <span class="text-xs font-mono bg-slate-900 border border-slate-800 text-amber-400 px-3 py-1 rounded-lg">
+              Room: <strong id="showcaseRoomBadge">OPINION-L4</strong>
+            </span>
+            <p class="text-[11px] text-slate-400 mt-1">Designed & Prepared by <span class="text-emerald-400 font-semibold">Muhammad Shahzad | UTAS-Ibra</span></p>
+          </div>
+        </div>
+
+        <!-- Stance Tally Summary Bar -->
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div class="bg-emerald-950/30 border border-emerald-500/30 rounded-2xl p-3">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">Strongly Agree Groups</span>
+            <span id="tallyAgreeGroups" class="text-2xl font-extrabold text-white">0</span>
+          </div>
+          <div class="bg-rose-950/30 border border-rose-500/30 rounded-2xl p-3">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-rose-400 block">Strongly Disagree Groups</span>
+            <span id="tallyDisagreeGroups" class="text-2xl font-extrabold text-white">0</span>
+          </div>
+          <div class="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-3">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">Partially Agree (Balanced)</span>
+            <span id="tallyPartialGroups" class="text-2xl font-extrabold text-white">0</span>
+          </div>
+        </div>
+
+        <!-- Group Submissions Cards Grid -->
+        <div id="teacherSubmissionsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="col-span-full text-center py-14 bg-slate-900/50 rounded-2xl border border-slate-800">
+            <i class="fa-solid fa-users-rectangle text-3xl text-slate-600 mb-2"></i>
+            <p class="text-sm text-slate-400 font-medium">Waiting for student groups to submit their Agree / Disagree brainstorms...</p>
+            <p class="text-xs text-slate-500 mt-1">Submissions appear here live as soon as groups click Submit.</p>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between text-[11px] text-slate-500">
+          <span>GENERAL FOUNDATION PROGRAMME (GFP GE-3) • Pathways Level 3 (Units 6, 7 & 9)</span>
+          <span>Designed & Prepared by <strong class="text-emerald-400">Muhammad Shahzad | UTAS-Ibra</strong></span>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Room PIN Modal -->
+  <div id="roomModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-tower-broadcast text-amber-400"></i> Classroom Session PIN
+        </h3>
+        <button onclick="closeRoomModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Enter a shared room PIN (e.g., <span class="font-mono text-amber-400">OPINION-L4</span> or <span class="font-mono text-amber-400">GE3-SEC2</span>) so all student devices sync with the smartboard.
+      </p>
+      <input type="text" id="newRoomInput" class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded-xl px-3.5 py-2 text-sm text-white font-mono uppercase">
+      <div class="flex justify-end gap-2">
+        <button onclick="closeRoomModal()" class="px-3.5 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+        <button onclick="saveRoomPin()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl">Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-Blocking Toast Banner -->
+  <div id="toastBox" class="fixed bottom-5 right-5 z-50 space-y-2"></div>
+
+  <script>
+    // All 14 Agree / Disagree Essay Prompts (GFP GE-3 • Pathways Level 3 Units 6, 7 & 9)
+    const OPINION_TOPICS = [
+      {
+        id: 1,
+        title: "Q1. Banning Private Cars in City Centers",
+        prompt: "Cities should ban all private cars from the city center to stop pollution, even if it makes traveling harder for families and workers. Do you agree or disagree?"
+      },
+      {
+        id: 2,
+        title: "Q2. Teaching School Subjects in a Global Language",
+        prompt: "All schools should teach half of their subjects in a global language like English, even if students start forgetting their own local language. Do you agree or disagree?"
+      },
+      {
+        id: 3,
+        title: "Q3. Modern Hospitals & Schools vs. Historical Ruins",
+        prompt: "Governments should spend money on building modern hospitals and schools instead of digging up old historical ruins. Do you agree or disagree?"
+      },
+      {
+        id: 4,
+        title: "Q4. Closing Ancient Places to Tourists",
+        prompt: "Famous ancient places should be completely closed to tourists so they do not get broken or dirty. Do you agree or disagree?"
+      },
+      {
+        id: 5,
+        title: "Q5. Function Over Appearance in Products",
+        prompt: "People should only buy things that work well, even if they look ugly or boring. Do you agree or disagree?"
+      },
+      {
+        id: 6,
+        title: "Q6. Expensive Durable Goods vs. Cheap Replacements",
+        prompt: "Companies should only make expensive phones and clothes that last for 10 years, instead of cheap ones we can replace easily. Do you agree or disagree?"
+      },
+      {
+        id: 7,
+        title: "Q7. Automatic Smart Homes & Personal Control",
+        prompt: "Smart homes and phones should make daily choices for us automatically to save time, even if we lose personal control. Do you agree or disagree?"
+      },
+      {
+        id: 8,
+        title: "Q8. Saving Small Endangered Languages",
+        prompt: "It is a waste of money to save small languages that only a few hundred people still speak. Do you agree or disagree?"
+      },
+      {
+        id: 9,
+        title: "Q9. Paperless Schools and Offices",
+        prompt: "Schools and offices should stop using paper completely and do everything on screens and apps. Do you agree or disagree?"
+      },
+      {
+        id: 10,
+        title: "Q10. Total Ban on Supermarket Plastic Bags & Bottles",
+        prompt: "Supermarkets should completely ban plastic bags and plastic water bottles, even if shoppers have to pay extra for reusable ones. Do you agree or disagree?"
+      },
+      {
+        id: 11,
+        title: "Q11. English & Internet Slang on Social Media",
+        prompt: "Using English words and internet slang on social media is ruining traditional local languages among young people. Do you agree or disagree?"
+      },
+      {
+        id: 12,
+        title: "Q12. Children Spending Time on Computers",
+        prompt: "Some people are concerned that children spend too much time on computers - playing games, chatting and watching videos. But all this time is actually good preparation for children, who will have to spend many hours working on computers throughout their education and working lives. To what extent do you agree?"
+      },
+      {
+        id: 13,
+        title: "Q13. The Internet as a Source of Information",
+        prompt: "The Internet when used as a source of information, has more drawbacks than advantages. To what extent do you agree with this statement?"
+      },
+      {
+        id: 14,
+        title: "Q14. Studying a Foreign Language in Earliest Grades",
+        prompt: "All children should study a foreign language in school, starting in the earliest grades. To what extent do you agree or disagree with this statement?"
+      }
+    ];
+
+    let appState = {
+      roomPin: localStorage.getItem('utas_ge3_opinion_pin') || 'OPINION-L4',
+      selectedTopicId: 1,
+      groupStance: 'Strongly Agree',
+      submissions: JSON.parse(localStorage.getItem('utas_ge3_opinion_submissions') || '[]'),
+      mqttClient: null
+    };
+
+    function initApp() {
+      document.getElementById('navRoomId').textContent = appState.roomPin;
+      document.getElementById('showcaseRoomBadge').textContent = appState.roomPin;
+
+      populateTopicSelectors();
+      buildMatrixInputs();
+      handleTopicChange();
+      renderTeacherShowcase();
+      initMQTT();
+    }
+
+    function populateTopicSelectors() {
+      const sSelect = document.getElementById('topicSelect');
+      const tSelect = document.getElementById('teacherFilterSelect');
+      sSelect.innerHTML = '';
+      tSelect.innerHTML = '';
+
+      const optAll = document.createElement('option');
+      optAll.value = 'ALL';
+      optAll.textContent = 'All Questions Combined (1–14)';
+      tSelect.appendChild(optAll);
+
+      OPINION_TOPICS.forEach(t => {
+        const optS = document.createElement('option');
+        optS.value = t.id;
+        optS.textContent = t.title;
+        sSelect.appendChild(optS);
+
+        const optT = document.createElement('option');
+        optT.value = t.id;
+        optT.textContent = `${t.title} — ${t.prompt.substring(0, 58)}...`;
+        tSelect.appendChild(optT);
+      });
+    }
+
+    // Build 5 input rows for AGREE and 5 input rows for DISAGREE
+    function buildMatrixInputs() {
+      const agreeBox = document.getElementById('agreeInputsContainer');
+      const disagreeBox = document.getElementById('disagreeInputsContainer');
+      agreeBox.innerHTML = '';
+      disagreeBox.innerHTML = '';
+
+      for (let i = 1; i <= 5; i++) {
+        agreeBox.innerHTML += `
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-emerald-950 border border-emerald-700/60 text-emerald-400 font-mono text-xs flex items-center justify-center shrink-0 font-bold">${i}</span>
+            <input type="text" id="agreePoint_${i}" oninput="updatePointCounters()" placeholder="Reason ${i} to AGREE + short example..." 
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500">
+          </div>
+        `;
+
+        disagreeBox.innerHTML += `
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-rose-950 border border-rose-700/60 text-rose-400 font-mono text-xs flex items-center justify-center shrink-0 font-bold">${i}</span>
+            <input type="text" id="disagreePoint_${i}" oninput="updatePointCounters()" placeholder="Reason ${i} to DISAGREE + short example..." 
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500">
+          </div>
+        `;
+      }
+    }
+
+    function updatePointCounters() {
+      let aCount = 0;
+      let dCount = 0;
+      for (let i = 1; i <= 5; i++) {
+        if (document.getElementById(`agreePoint_${i}`).value.trim()) aCount++;
+        if (document.getElementById(`disagreePoint_${i}`).value.trim()) dCount++;
+      }
+      document.getElementById('agreeCountBadge').textContent = `${aCount} / 5`;
+      document.getElementById('disagreeCountBadge').textContent = `${dCount} / 5`;
+    }
+
+    function handleTopicChange() {
+      const id = parseInt(document.getElementById('topicSelect').value, 10);
+      appState.selectedTopicId = id;
+      const topic = OPINION_TOPICS.find(t => t.id === id) || OPINION_TOPICS[0];
+      document.getElementById('topicTitleDisplay').textContent = topic.title;
+      document.getElementById('topicPromptDisplay').textContent = `"${topic.prompt}"`;
+    }
+
+    function selectGroupStance(stance) {
+      appState.groupStance = stance;
+      const bAgree = document.getElementById('stanceBtnAgree');
+      const bDisagree = document.getElementById('stanceBtnDisagree');
+      const bPartial = document.getElementById('stanceBtnPartial');
+
+      const inactiveClass = "py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-400 hover:text-white font-bold text-xs flex items-center justify-center gap-2 transition-all";
+      bAgree.className = inactiveClass;
+      bDisagree.className = inactiveClass;
+      bPartial.className = inactiveClass;
+
+      if (stance === 'Strongly Agree') {
+        bAgree.className = "py-2.5 px-3 rounded-xl border border-emerald-500 bg-emerald-950/60 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all";
+      } else if (stance === 'Strongly Disagree') {
+        bDisagree.className = "py-2.5 px-3 rounded-xl border border-rose-500 bg-rose-950/60 text-rose-300 font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all";
+      } else {
+        bPartial.className = "py-2.5 px-3 rounded-xl border border-amber-500 bg-amber-950/60 text-amber-300 font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all";
+      }
+    }
+
+    function insertThesisStarter() {
+      const box = document.getElementById('groupConclusion');
+      if (appState.groupStance === 'Strongly Agree') {
+        box.value = "In our group's opinion, we strongly agree with this statement because the environmental and social benefits clearly outweigh any temporary inconvenience.";
+      } else if (appState.groupStance === 'Strongly Disagree') {
+        box.value = "In our group's opinion, we completely disagree with this proposal because it creates unfair practical problems and financial burdens for ordinary people.";
+      } else {
+        box.value = "While we agree with the main goal of this idea, our group believes a balanced compromise is better than a strict or extreme rule.";
+      }
+      box.focus();
+    }
+
+    function submitGroupBrainstorm() {
+      const groupName = document.getElementById('groupName').value.trim();
+      const groupMembers = document.getElementById('groupMembers').value.trim();
+      const conclusion = document.getElementById('groupConclusion').value.trim();
+
+      if (!groupName) {
+        showToast("Please enter your Group Name or Number first!", "error");
+        document.getElementById('groupName').focus();
+        return;
+      }
+
+      const agreePoints = [];
+      const disagreePoints = [];
+      for (let i = 1; i <= 5; i++) {
+        const aVal = document.getElementById(`agreePoint_${i}`).value.trim();
+        const dVal = document.getElementById(`disagreePoint_${i}`).value.trim();
+        if (aVal) agreePoints.push(aVal);
+        if (dVal) disagreePoints.push(dVal);
+      }
+
+      if (agreePoints.length === 0 && disagreePoints.length === 0) {
+        showToast("Please write at least one Agree or Disagree point before submitting.", "error");
+        return;
+      }
+
+      const topicObj = OPINION_TOPICS.find(t => t.id === appState.selectedTopicId) || OPINION_TOPICS[0];
+
+      const submission = {
+        id: 'sub_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        groupName,
+        groupMembers: groupMembers || 'Team Members',
+        topicId: topicObj.id,
+        topicTitle: topicObj.title,
+        topicPrompt: topicObj.prompt,
+        agreePoints,
+        disagreePoints,
+        stance: appState.groupStance,
+        conclusion: conclusion || `Our group's position is: ${appState.groupStance}.`,
+        votes: 0,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      // Update if same group & topic already exists, else prepend
+      const existingIdx = appState.submissions.findIndex(
+        s => s.groupName.toLowerCase() === groupName.toLowerCase() && s.topicId === topicObj.id
+      );
+      if (existingIdx >= 0) {
+        appState.submissions[existingIdx] = submission;
+      } else {
+        appState.submissions.unshift(submission);
+      }
+
+      saveSubmissionsLocal();
+      broadcastMQTT('NEW_BRAINSTORM', submission);
+      renderTeacherShowcase();
+
+      try {
+        confetti({ particleCount: 70, spread: 75, origin: { y: 0.65 } });
+      } catch (e) {}
+
+      showToast(`Success! "${groupName}" brainstorm broadcasted to Teacher Showcase.`);
+    }
+
+    function clearStudentForm() {
+      for (let i = 1; i <= 5; i++) {
+        document.getElementById(`agreePoint_${i}`).value = '';
+        document.getElementById(`disagreePoint_${i}`).value = '';
+      }
+      document.getElementById('groupConclusion').value = '';
+      updatePointCounters();
+      showToast("Inputs cleared.");
+    }
+
+    // Teacher Showcase Rendering
+    function renderTeacherShowcase() {
+      document.getElementById('badgeSubmissionsCount').textContent = appState.submissions.length;
+
+      const filterVal = document.getElementById('teacherFilterSelect').value;
+      let filtered = appState.submissions;
+
+      if (filterVal !== 'ALL') {
+        const qId = parseInt(filterVal, 10);
+        filtered = appState.submissions.filter(s => s.topicId === qId);
+        const tObj = OPINION_TOPICS.find(t => t.id === qId);
+        document.getElementById('showcaseActiveHeading').textContent = tObj
+          ? `${tObj.title}: "${tObj.prompt}"`
+          : `Question ${qId}`;
+      } else {
+        document.getElementById('showcaseActiveHeading').textContent = "All Agree / Disagree Essay Topics (Combined Class Showcase)";
+      }
+
+      // Update Stance Tallies
+      const agreeGroups = filtered.filter(s => s.stance === 'Strongly Agree').length;
+      const disagreeGroups = filtered.filter(s => s.stance === 'Strongly Disagree').length;
+      const partialGroups = filtered.filter(s => s.stance === 'Partially Agree').length;
+
+      document.getElementById('tallyAgreeGroups').textContent = agreeGroups;
+      document.getElementById('tallyDisagreeGroups').textContent = disagreeGroups;
+      document.getElementById('tallyPartialGroups').textContent = partialGroups;
+
+      const grid = document.getElementById('teacherSubmissionsGrid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full text-center py-14 bg-slate-900/50 rounded-2xl border border-slate-800">
+            <i class="fa-solid fa-users-rectangle text-3xl text-slate-600 mb-2"></i>
+            <p class="text-sm text-slate-400 font-medium">No group submissions for this view yet.</p>
+            <p class="text-xs text-slate-500 mt-1">Have groups complete their 5-vs-5 Agree/Disagree matrix and click Submit.</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = '';
+      filtered.forEach(sub => {
+        let stanceStyle = "bg-emerald-950 text-emerald-300 border-emerald-700";
+        if (sub.stance === 'Strongly Disagree') stanceStyle = "bg-rose-950 text-rose-300 border-rose-700";
+        if (sub.stance === 'Partially Agree') stanceStyle = "bg-amber-950 text-amber-300 border-amber-700";
+
+        const agreeHtml = sub.agreePoints.length
+          ? sub.agreePoints.map((pt, idx) => `<li class="text-xs text-slate-200 leading-relaxed"><span class="text-emerald-400 font-bold mr-1">${idx + 1}.</span>${escapeHtml(pt)}</li>`).join('')
+          : `<li class="text-xs text-slate-500 italic">No supporting points listed.</li>`;
+
+        const disagreeHtml = sub.disagreePoints.length
+          ? sub.disagreePoints.map((pt, idx) => `<li class="text-xs text-slate-200 leading-relaxed"><span class="text-rose-400 font-bold mr-1">${idx + 1}.</span>${escapeHtml(pt)}</li>`).join('')
+          : `<li class="text-xs text-slate-500 italic">No opposing points listed.</li>`;
+
+        const card = document.createElement('div');
+        card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4 flex flex-col justify-between";
+        card.innerHTML = `
+          <div class="space-y-3">
+            <!-- Card Header -->
+            <div class="flex flex-wrap items-start justify-between border-b border-slate-800 pb-3 gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h4 class="text-sm font-bold text-white">${escapeHtml(sub.groupName)}</h4>
+                  <span class="text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800 px-2 py-0.5 rounded">${escapeHtml(sub.topicTitle.split('.')[0])}</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5"><i class="fa-solid fa-users text-slate-500 mr-1"></i>${escapeHtml(sub.groupMembers)}</p>
+              </div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg border ${stanceStyle}">
+                ${escapeHtml(sub.stance)}
+              </span>
+            </div>
+
+            <!-- Two Columns: Agree vs Disagree -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="bg-emerald-950/20 border border-emerald-800/40 rounded-xl p-3 space-y-1.5">
+                <h5 class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                  <i class="fa-solid fa-thumbs-up"></i> Reasons to Agree (${sub.agreePoints.length})
+                </h5>
+                <ul class="space-y-1.5">${agreeHtml}</ul>
+              </div>
+
+              <div class="bg-rose-950/20 border border-rose-800/40 rounded-xl p-3 space-y-1.5">
+                <h5 class="text-[11px] font-extrabold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                  <i class="fa-solid fa-thumbs-down"></i> Reasons to Disagree (${sub.disagreePoints.length})
+                </h5>
+                <ul class="space-y-1.5">${disagreeHtml}</ul>
+              </div>
+            </div>
+
+            <!-- Thesis / Conclusion Box -->
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400 block mb-1">
+                <i class="fa-solid fa-scale-balanced mr-1"></i> Group Thesis / Verdict:
+              </span>
+              <p class="text-xs text-slate-200 italic leading-relaxed">"${escapeHtml(sub.conclusion)}"</p>
+            </div>
+          </div>
+
+          <!-- Card Footer Actions -->
+          <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs no-print">
+            <button onclick="voteGroupCard('${sub.id}')" class="px-3 py-1 bg-slate-800 hover:bg-indigo-600/30 border border-slate-700 hover:border-indigo-500/50 rounded-lg text-slate-300 flex items-center gap-1.5 transition-all">
+              <i class="fa-solid fa-star text-amber-400"></i>
+              <span>Star Board</span>
+              <strong class="font-mono text-white ml-1">${sub.votes || 0}</strong>
+            </button>
+            <div class="flex items-center gap-3 text-[11px] text-slate-500">
+              <span>${sub.timestamp}</span>
+              <button onclick="deleteGroupCard('${sub.id}')" class="text-slate-500 hover:text-rose-400" title="Remove Card">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function voteGroupCard(id) {
+      const target = appState.submissions.find(s => s.id === id);
+      if (target) {
+        target.votes = (target.votes || 0) + 1;
+        saveSubmissionsLocal();
+        renderTeacherShowcase();
+        broadcastMQTT('VOTE_CARD', { id });
+      }
+    }
+
+    function deleteGroupCard(id) {
+      appState.submissions = appState.submissions.filter(s => s.id !== id);
+      saveSubmissionsLocal();
+      renderTeacherShowcase();
+    }
+
+    function clearAllSubmissions() {
+      if (appState.submissions.length === 0) return;
+      appState.submissions = [];
+      saveSubmissionsLocal();
+      renderTeacherShowcase();
+      broadcastMQTT('CLEAR_ALL', {});
+      showToast("Showcase board cleared.");
+    }
+
+    function pushQuestionToClass() {
+      const filterVal = document.getElementById('teacherFilterSelect').value;
+      if (filterVal === 'ALL') {
+        showToast("Please select a specific question (Q1–Q14) to push to student groups.", "error");
+        return;
+      }
+      const topicId = parseInt(filterVal, 10);
+      broadcastMQTT('SET_TOPIC', { topicId });
+      showToast(`Pushed Question ${topicId} to all connected group screens!`);
+    }
+
+    function takeShowcaseSnapshot() {
+      const target = document.getElementById('showcaseCaptureContainer');
+      html2canvas(target, { scale: 2, backgroundColor: '#020617' }).then(canvas => {
+        const link = document.createElement('a');
+        link.download = `UTAS_GE3_AgreeDisagree_Showcase_${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast("High-resolution PNG snapshot downloaded!");
+      }).catch(err => showToast("Snapshot error: " + err, "error"));
+    }
+
+    function exportBrainstormsCSV() {
+      if (appState.submissions.length === 0) {
+        showToast("No submissions available to export yet.", "error");
+        return;
+      }
+      let csv = "Question,Group Name,Members,Official Stance,Reasons to Agree,Reasons to Disagree,Group Thesis Statement,Timestamp\n";
+      appState.submissions.forEach(s => {
+        csv += `"${s.topicTitle}","${s.groupName.replace(/"/g, '""')}","${s.groupMembers.replace(/"/g, '""')}","${s.stance}","${s.agreePoints.join(' | ').replace(/"/g, '""')}","${s.disagreePoints.join(' | ').replace(/"/g, '""')}","${s.conclusion.replace(/"/g, '""')}","${s.timestamp}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `UTAS_GE3_AgreeDisagree_Brainstorms_${Date.now()}.csv`;
+      a.click();
+    }
+
+    function switchView(view) {
+      const sView = document.getElementById('studentView');
+      const tView = document.getElementById('teacherView');
+      const sBtn = document.getElementById('btnStudentTab');
+      const tBtn = document.getElementById('btnTeacherTab');
+
+      if (view === 'student') {
+        sView.classList.remove('hidden');
+        tView.classList.add('hidden');
+        sBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 bg-indigo-600 text-white shadow-md shadow-indigo-600/30";
+        tBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all duration-200 flex items-center";
+      } else {
+        sView.classList.add('hidden');
+        tView.classList.remove('hidden');
+        tBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 bg-indigo-600 text-white shadow-md shadow-indigo-600/30 flex items-center";
+        sBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all duration-200";
+        renderTeacherShowcase();
+      }
+    }
+
+    // MQTT Real-Time Synchronization
+    function initMQTT() {
+      const cid = "utas_ge3_op_" + Math.random().toString(16).substr(2, 8);
+      const dot = document.getElementById('mqttStatusDot');
+      try {
+        appState.mqttClient = new Paho.MQTT.Client("broker.hivemq.com", 8884, cid);
+        appState.mqttClient.onConnectionLost = () => {
+          dot.className = "w-2 h-2 rounded-full bg-rose-500 mr-2";
+          setTimeout(initMQTT, 4000);
+        };
+        appState.mqttClient.onMessageArrived = (msg) => {
+          try {
+            const { type, payload } = JSON.parse(msg.payloadString);
+            if (type === 'NEW_BRAINSTORM') {
+              const idx = appState.submissions.findIndex(
+                s => s.groupName.toLowerCase() === payload.groupName.toLowerCase() && s.topicId === payload.topicId
+              );
+              if (idx >= 0) appState.submissions[idx] = payload;
+              else appState.submissions.unshift(payload);
+              saveSubmissionsLocal();
+              renderTeacherShowcase();
+            } else if (type === 'SET_TOPIC') {
+              document.getElementById('topicSelect').value = payload.topicId;
+              handleTopicChange();
+              showToast(`Teacher switched active prompt to Question ${payload.topicId}!`);
+            } else if (type === 'VOTE_CARD') {
+              const target = appState.submissions.find(s => s.id === payload.id);
+              if (target) {
+                target.votes = (target.votes || 0) + 1;
+                saveSubmissionsLocal();
+                renderTeacherShowcase();
+              }
+            } else if (type === 'CLEAR_ALL') {
+              appState.submissions = [];
+              saveSubmissionsLocal();
+              renderTeacherShowcase();
+            }
+          } catch (e) {}
+        };
+        appState.mqttClient.connect({
+          useSSL: true,
+          timeout: 5,
+          onSuccess: () => {
+            dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-ping mr-2";
+            appState.mqttClient.subscribe(`utas/ge3/opinion/${appState.roomPin}`);
+          },
+          onFailure: () => {
+            dot.className = "w-2 h-2 rounded-full bg-amber-400 mr-2";
+          }
+        });
+      } catch (e) {}
+    }
+
+    function broadcastMQTT(type, payload) {
+      if (appState.mqttClient && appState.mqttClient.isConnected()) {
+        const msg = new Paho.MQTT.Message(JSON.stringify({ type, payload }));
+        msg.destinationName = `utas/ge3/opinion/${appState.roomPin}`;
+        appState.mqttClient.send(msg);
+      }
+    }
+
+    function openRoomModal() {
+      document.getElementById('newRoomInput').value = appState.roomPin;
+      document.getElementById('roomModal').classList.remove('hidden');
+    }
+    function closeRoomModal() {
+      document.getElementById('roomModal').classList.add('hidden');
+    }
+    function saveRoomPin() {
+      const pin = document.getElementById('newRoomInput').value.trim().toUpperCase() || 'OPINION-L4';
+      appState.roomPin = pin;
+      localStorage.setItem('utas_ge3_opinion_pin', pin);
+      document.getElementById('navRoomId').textContent = pin;
+      document.getElementById('showcaseRoomBadge').textContent = pin;
+      closeRoomModal();
+      initMQTT();
+      showToast(`Connected to Room: ${pin}`);
+    }
+
+    function saveSubmissionsLocal() {
+      localStorage.setItem('utas_ge3_opinion_submissions', JSON.stringify(appState.submissions));
+    }
+
+    function showToast(msg, type = "success") {
+      const box = document.getElementById('toastBox');
+      const div = document.createElement('div');
+      const bg = type === "error" ? "bg-rose-600" : "bg-emerald-600";
+      div.className = `${bg} text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2`;
+      div.innerHTML = `<i class="fa-solid fa-${type === 'error' ? 'circle-exclamation' : 'circle-check'}"></i> <span>${escapeHtml(msg)}</span>`;
+      box.appendChild(div);
+      setTimeout(() => div.remove(), 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
